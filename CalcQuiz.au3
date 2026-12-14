@@ -1,10 +1,11 @@
 ﻿; =============================================================================
-;  CalcQuiz 1.0.0
+;  CalcQuiz 1.1.0
 ;  AutoIt3 桌面計算機 + 答題測驗
 ;
 ;  檔案：CalcQuiz.au3
-;  版本：1.0.0
+;  版本：1.1.0
 ;  授權：MIT（完整條文見同目錄 LICENSE）
+;  語言：繁體中文 / English 雙語，切換鈕在標題列右側，選擇存於同目錄 語言設定.ini
 ;
 ;  設計原則：
 ;    1. 單一檔案、無外部依賴、不連網、不寫登錄檔、不需管理員權限。
@@ -73,6 +74,14 @@ Global $lblQuestion = 0, $inpAnswer = 0, $btnSubmit = 0, $lblFeedback = 0, $edtR
 Global $g_iMinWinW = 792, $g_iMinWinH = 700
 Global $g_iPage = 0
 
+; 語言層
+Global Const $LANG_ZH = 0
+Global Const $LANG_EN = 1
+Global $g_iLang = $LANG_ZH
+Global $g_sIniPath = @ScriptDir & "\語言設定.ini"
+Global $lblLang = 0
+Global $g_aLZh, $g_aLEn
+
 ; 計算機狀態
 Global $g_sExpr = ""
 Global $g_sDisplay = "0"
@@ -117,11 +126,12 @@ Global $aKeyDown[29]
 
 SRandom(TimerInit())
 
+_LoadLang()
 _CreateUI()
 _ApplyStyle()
 _Layout()
 _ShowPage(0)
-_SetStatus("就緒　按鍵或鍵盤皆可輸入，按 Enter 或 ＝ 求值。")
+_SetStatus(_T(12))
 GUISetState(@SW_SHOW, $hGUI)
 
 GUIRegisterMsg($WM_GETMINMAXINFO, "_WM_GETMINMAXINFO")
@@ -133,7 +143,7 @@ _MainLoop()
 ; ─────────────────────────────────────────────────────────────────────────────
 
 Func _CreateUI()
-    $hGUI = GUICreate("CalcQuiz 1.0.0 ─ 計算機與答題測驗", 760, 620, -1, -1, $WS_OVERLAPPEDWINDOW)
+    $hGUI = GUICreate(_T(0), 760, 620, -1, -1, $WS_OVERLAPPEDWINDOW)
     GUISetBkColor(_BGR($COL_BG), $hGUI)
 
     ; 置於畫面外的預設鈕：Enter 的隱式按鈕啟動會落到這裡，避免誤觸其他按鈕
@@ -143,13 +153,19 @@ Func _CreateUI()
     $lblHeader = GUICtrlCreateLabel("", 0, 0, 760, $HDR_H, $SS_NOTIFY)
     GUICtrlSetBkColor($lblHeader, $COL_HEADER)
 
-    $lblTitle = GUICtrlCreateLabel("CalcQuiz　計算機與答題測驗", $PAD, 14, 360, 26)
+    $lblTitle = GUICtrlCreateLabel(_T(1), $PAD, 14, 360, 26)
     GUICtrlSetBkColor($lblTitle, $COL_HEADER)
     GUICtrlSetColor($lblTitle, _BGR(0xFFFFFF))
     GUICtrlSetFont($lblTitle, 14, 700, 0, $FONT_UI)
 
-    $btnPageCalc = GUICtrlCreateButton("計算機", 0, 0, 104, 30)
-    $btnPageQuiz = GUICtrlCreateButton("答題測驗", 0, 0, 104, 30)
+    $btnPageCalc = GUICtrlCreateButton(_T(2), 0, 0, 104, 30)
+    $btnPageQuiz = GUICtrlCreateButton(_T(3), 0, 0, 104, 30)
+
+    ; 語言切換牌（顯示用；點擊由 _HitHeaderTab 依 X 座標判定）
+    $lblLang = GUICtrlCreateLabel(_T(64), 0, 0, 118, 26, BitOR($SS_CENTER, $SS_CENTERIMAGE))
+    GUICtrlSetBkColor($lblLang, 0x3A4757)
+    GUICtrlSetColor($lblLang, _BGR(0xFFFFFF))
+    GUICtrlSetFont($lblLang, 9.5, 400, 0, $FONT_UI)
 
     ; ── 計算機頁 ──
     $inpExpr = GUICtrlCreateInput("", $PAD, 68, 720, 36, BitOR($ES_READONLY, $ES_RIGHT))
@@ -170,6 +186,7 @@ Func _CreateUI()
         $aFnTok[$i] = $aFnIns[$i]
         $aFnBtn[$i] = GUICtrlCreateButton($aFn[$i], 0, 0, 90, 30)
     Next
+    GUICtrlSetData($aFnBtn[6], _T(4))
 
     ; 主鍵盤：5 × 5（最後一列「＝」跨兩欄）
     Local $aKey[5][5] = [ _
@@ -191,7 +208,7 @@ Func _CreateUI()
     Next
 
     ; ── 答題測驗頁 ──
-    $lblCount = GUICtrlCreateLabel("題數", $PAD, 76, 44, 22)
+    $lblCount = GUICtrlCreateLabel(_T(6), $PAD, 76, 44, 22)
     GUICtrlSetFont($lblCount, 10, 400, 0, $FONT_UI)
     GUICtrlSetColor($lblCount, _BGR($COL_MUTED))
     GUICtrlSetBkColor($lblCount, $COL_BG)
@@ -200,14 +217,14 @@ Func _CreateUI()
     GUICtrlSetData($cboCount, "5|10|20", "10")
     GUICtrlSetFont($cboCount, 10, 400, 0, $FONT_UI)
 
-    $btnQuizStart = GUICtrlCreateButton("開始測驗", $PAD + 142, 68, 124, 32)
+    $btnQuizStart = GUICtrlCreateButton(_T(7), $PAD + 142, 68, 124, 32)
 
-    $lblProgress = GUICtrlCreateLabel("尚未開始", 0, 76, 260, 22, $SS_RIGHT)
+    $lblProgress = GUICtrlCreateLabel(_T(9), 0, 76, 260, 22, $SS_RIGHT)
     GUICtrlSetFont($lblProgress, 10, 400, 0, $FONT_UI)
     GUICtrlSetColor($lblProgress, _BGR($COL_MUTED))
     GUICtrlSetBkColor($lblProgress, $COL_BG)
 
-    $lblQuestion = GUICtrlCreateLabel("按「開始測驗」產生題目", $PAD, 112, 720, 60, BitOR($SS_CENTER, $SS_CENTERIMAGE))
+    $lblQuestion = GUICtrlCreateLabel(_T(10), $PAD, 112, 720, 60, BitOR($SS_CENTER, $SS_CENTERIMAGE))
     GUICtrlSetFont($lblQuestion, 18, 700, 0, $FONT_UI)
     GUICtrlSetColor($lblQuestion, _BGR($COL_TEXT))
     GUICtrlSetBkColor($lblQuestion, $COL_BG)
@@ -215,7 +232,7 @@ Func _CreateUI()
     $inpAnswer = GUICtrlCreateInput("", $PAD, 182, 572, 38)
     GUICtrlSetFont($inpAnswer, 14, 400, 0, $FONT_MONO)
 
-    $btnSubmit = GUICtrlCreateButton("送出", 604, 182, 136, 38)
+    $btnSubmit = GUICtrlCreateButton(_T(11), 604, 182, 136, 38)
 
     $lblFeedback = GUICtrlCreateLabel("", $PAD, 228, 720, 26)
     GUICtrlSetFont($lblFeedback, 10, 700, 0, $FONT_UI)
@@ -295,7 +312,10 @@ Func _Layout()
     EndIf
 
     GUICtrlSetPos($lblHeader, 0, 0, $iW, $HDR_H)
-    GUICtrlSetPos($lblTitle, $PAD, 14, $iW - 2 * $PAD - 240, 26)
+    Local $iLangW = 118
+    Local $iLangL = $iW - $PAD - 104 - $GAP - 104 - $GAP - $iLangW
+    GUICtrlSetPos($lblTitle, $PAD, 14, $iLangL - $PAD - 12, 26)
+    GUICtrlSetPos($lblLang, $iLangL, 13, $iLangW, 26)
     GUICtrlSetPos($btnPageQuiz, $iW - $PAD - 104, 11, 104, 30)
     GUICtrlSetPos($btnPageCalc, $iW - $PAD - 104 - $GAP - 104, 11, 104, 30)
 
@@ -334,9 +354,11 @@ Func _Layout()
     Next
 
     ; 答題測驗頁
-    GUICtrlSetPos($lblCount, $PAD, $iTop + 8, 44, 22)
-    GUICtrlSetPos($cboCount, $PAD + 48, $iTop, 84, 26)
-    GUICtrlSetPos($btnQuizStart, $PAD + 142, $iTop, 124, 32)
+    ; 「題數／Questions」標籤依語言實際字寬配置，避免英文被下拉框蓋住
+    Local $iCntW = _TextWidthPx(_T(6), 10, 400) + 8
+    GUICtrlSetPos($lblCount, $PAD, $iTop + 8, $iCntW, 22)
+    GUICtrlSetPos($cboCount, $PAD + $iCntW + 6, $iTop, 84, 26)
+    GUICtrlSetPos($btnQuizStart, $PAD + $iCntW + 6 + 84 + 10, $iTop, 124, 32)
     GUICtrlSetPos($lblProgress, $iW - $PAD - 260, $iTop + 8, 260, 22)
 
     Local $iQy = $iTop + 44
@@ -358,6 +380,41 @@ Func _Layout()
     ; 由滑鼠 X 座標判定要切到哪一頁，確保頁籤一定切得動。
 EndFunc
 
+; 量測文字像素寬度：用視窗自己的 DC 與介面字型，跨語系都準
+Func _TextWidthPx($sText, $iPt, $iWeight)
+    Local $aDC = DllCall("user32.dll", "handle", "GetDC", "hwnd", $hGUI)
+    If @error Or $aDC[0] = 0 Then Return StringLen($sText) * 12
+    Local $hDC = $aDC[0]
+    Local $iDpi = DllCall("gdi32.dll", "int", "GetDeviceCaps", "handle", $hDC, "int", 90)
+    If @error Then $iDpi = 96
+    Local $iDpiVal = $iDpi[0]
+    If $iDpiVal < 72 Then $iDpiVal = 96
+
+    Local $tLF = DllStructCreate("int lfHeight;int lfWidth;int lfEscapement;int lfOrientation;int lfWeight;" & _
+            "byte lfItalic;byte lfUnderline;byte lfStrikeOut;byte lfCharSet;byte lfOutPrecision;" & _
+            "byte lfClipPrecision;byte lfQuality;byte lfPitchAndFamily;wchar lfFaceName[32]")
+    DllStructSetData($tLF, "lfHeight", -Round($iPt * $iDpiVal / 72))
+    DllStructSetData($tLF, "lfWeight", $iWeight)
+    DllStructSetData($tLF, "lfCharSet", 1)
+    DllStructSetData($tLF, "lfFaceName", $FONT_UI)
+
+    Local $aFont = DllCall("gdi32.dll", "handle", "CreateFontIndirectW", "ptr", DllStructGetPtr($tLF))
+    If @error Or $aFont[0] = 0 Then
+        DllCall("user32.dll", "int", "ReleaseDC", "hwnd", $hGUI, "handle", $hDC)
+        Return StringLen($sText) * 12
+    EndIf
+
+    Local $aOld = DllCall("gdi32.dll", "handle", "SelectObject", "handle", $hDC, "handle", $aFont[0])
+    Local $tSz = DllStructCreate("long cx;long cy")
+    DllCall("gdi32.dll", "bool", "GetTextExtentPoint32W", "handle", $hDC, "wstr", $sText, "int", StringLen($sText), "ptr", DllStructGetPtr($tSz))
+    Local $iWpx = DllStructGetData($tSz, "cx")
+
+    If Not @error And IsArray($aOld) Then DllCall("gdi32.dll", "handle", "SelectObject", "handle", $hDC, "handle", $aOld[0])
+    DllCall("gdi32.dll", "bool", "DeleteObject", "handle", $aFont[0])
+    DllCall("user32.dll", "int", "ReleaseDC", "hwnd", $hGUI, "handle", $hDC)
+    Return $iWpx
+EndFunc
+
 ; 取得滑鼠在視窗用戶區的 X 座標（統一用螢幕座標換算，避免座標系不一致）
 Func _CursorClientX()
     Local $tPt = DllStructCreate("int X;int Y")
@@ -373,8 +430,11 @@ Func _HitHeaderTab($iX)
     If IsArray($aClient) Then $iW = $aClient[0]
     Local $iQuizL = $iW - $PAD - 104
     Local $iCalcL = $iQuizL - $GAP - 104
+    Local $iLangW = 118
+    Local $iLangL = $iCalcL - $GAP - $iLangW
     If $iX >= $iQuizL And $iX <= ($iQuizL + 104) Then Return 1
     If $iX >= $iCalcL And $iX <= ($iCalcL + 104) Then Return 0
+    If $iX >= $iLangL And $iX <= ($iLangL + $iLangW) Then Return 2
     Return -1
 EndFunc
 
@@ -415,6 +475,8 @@ Func _MainLoop()
                         _ShowPage(1)
                     Case 0
                         _ShowPage(0)
+                    Case 2
+                        _ToggleLang()
                 EndSwitch
             Case $btnQuizStart
                 _QuizStart()
@@ -480,16 +542,16 @@ Func _ShowPage($iPage)
     If $bCalc Then
         _StyleBtn($btnPageCalc, $COL_ACCENT, 0xFFFFFF, 10, 700)
         _StyleBtn($btnPageQuiz, $COL_CARD, $COL_TEXT, 10, 400)
-        _SetStatus("計算機　按鍵或鍵盤皆可輸入，按 Enter 或 ＝ 求值。")
+        _SetStatus(_T(13))
         _FocusWindow()
     Else
         _StyleBtn($btnPageCalc, $COL_CARD, $COL_TEXT, 10, 400)
         _StyleBtn($btnPageQuiz, $COL_ACCENT, 0xFFFFFF, 10, 700)
         If $g_bQuizOn Then
             ControlFocus($hGUI, "", $inpAnswer)
-            _SetStatus("答題中　輸入答案後按 Enter 或「送出」。")
+            _SetStatus(_T(14))
         Else
-            _SetStatus("答題測驗　選好題數後按「開始測驗」。")
+            _SetStatus(_T(15))
             _FocusWindow()
         EndIf
     EndIf
@@ -520,7 +582,7 @@ Func _HandleToken($sTok)
             _RefreshExpr()
             _SetResult("0", False)
             _SetFeedback("", $COL_MUTED)
-            _SetStatus("已清除")
+            _SetStatus(_T(16))
             Return
         Case "⌫"
             If StringLen($g_sExpr) > 0 Then
@@ -544,9 +606,9 @@ Func _HandleToken($sTok)
         Case "度數"
             $g_bDegrees = Not $g_bDegrees
             If $g_bDegrees Then
-                GUICtrlSetData($aFnBtn[6], "度數")
+                GUICtrlSetData($aFnBtn[6], _T(4))
             Else
-                GUICtrlSetData($aFnBtn[6], "弧度")
+                GUICtrlSetData($aFnBtn[6], _T(5))
             EndIf
             _LivePreview()
             Return
@@ -580,7 +642,7 @@ Func _HandleToken($sTok)
 
     If $sAppend <> "" Then
         If StringLen($g_sExpr) >= 80 Then
-            _SetStatus("算式已達長度上限，請先清除或求值。")
+            _SetStatus(_T(17))
             Return
         EndIf
         $g_sExpr &= $sAppend
@@ -608,15 +670,15 @@ EndFunc
 Func _DoEquals()
     Local $sErr, $v
     If $g_sExpr = "" Then
-        _SetStatus("請先輸入算式")
+        _SetStatus(_T(18))
         Return
     EndIf
     If _Calc($g_sExpr, $sErr, $v) Then
         _SetResult(_FmtNum($v), False)
-        _SetStatus("計算完成：" & _FmtNum($v))
+        _SetStatus(_T(19) & _FmtNum($v))
     Else
         _SetResult($sErr, True)
-        _SetStatus("計算失敗：" & $sErr)
+        _SetStatus(_T(20) & $sErr)
     EndIf
 EndFunc
 
@@ -669,7 +731,7 @@ Func _Calc($sExpr, ByRef $sErrMsg, ByRef $vOut)
     Local $s = _NormalizeExpr($sExpr)
     $sErrMsg = ""
     If $s = "" Then
-        $sErrMsg = "請先輸入算式"
+        $sErrMsg = _T(18)
         Return False
     EndIf
 
@@ -686,13 +748,13 @@ Func _Calc($sExpr, ByRef $sErrMsg, ByRef $vOut)
 
     _PSkipSpace()
     If $g_iEvalPos <= StringLen($g_sEvalSrc) Then
-        $sErrMsg = "算式含無法辨識的字元或多餘的字元"
+        $sErrMsg = _T(46)
         Return False
     EndIf
 
     If $aRes[1] Then $aRes[0] = $aRes[0] / 100
     If Abs($aRes[0]) > 1E15 Then
-        $sErrMsg = "數值超出可顯示範圍"
+        $sErrMsg = _T(45)
         Return False
     EndIf
 
@@ -783,7 +845,7 @@ Func _PExpr()
         EndIf
     WEnd
 
-    If Abs($aLeft[0]) > 1E15 Then Return _PErrArr("數值超出可顯示範圍")
+    If Abs($aLeft[0]) > 1E15 Then Return _PErrArr(_T(45))
     Return $aLeft
 EndFunc
 
@@ -809,7 +871,7 @@ Func _PTerm()
             If $c = "*" Then
                 $aLeft[0] = $aLeft[0] * $aRight[0]
             Else
-                If $aRight[0] = 0 Then Return _PErrArr("不能除以零")
+                If $aRight[0] = 0 Then Return _PErrArr(_T(47))
                 $aLeft[0] = $aLeft[0] / $aRight[0]
             EndIf
         Else
@@ -817,7 +879,7 @@ Func _PTerm()
         EndIf
     WEnd
 
-    If Abs($aLeft[0]) > 1E15 Then Return _PErrArr("數值超出可顯示範圍")
+    If Abs($aLeft[0]) > 1E15 Then Return _PErrArr(_T(45))
     Return $aLeft
 EndFunc
 
@@ -848,8 +910,8 @@ Func _PPower()
         Local $vBase = $aBase[0]
         If $aBase[1] Then $vBase = $vBase / 100
         Local $v = $vBase ^ $aExp[0]
-        If @error Then Return _PErrArr("次方運算超出範圍")
-        If Abs($v) > 1E15 Then Return _PErrArr("數值超出可顯示範圍")
+        If @error Then Return _PErrArr(_T(48))
+        If Abs($v) > 1E15 Then Return _PErrArr(_T(45))
         Return _PArr($v, False)
     EndIf
     Return $aBase
@@ -879,7 +941,7 @@ EndFunc
 
 Func _PPrimary()
     Local $c = _PPeek()
-    If $c = "" Then Return _PErrArr("算式不完整，結尾缺少數字")
+    If $c = "" Then Return _PErrArr(_T(49))
 
     ; 數字（含小數點）
     If StringInStr("0123456789.", $c) > 0 Then
@@ -897,7 +959,7 @@ Func _PPrimary()
             EndIf
         WEnd
         Local $sNum = StringMid($g_sEvalSrc, $iStart, $g_iEvalPos - $iStart)
-        If $sNum = "." Then Return _PErrArr("小數點格式錯誤")
+        If $sNum = "." Then Return _PErrArr(_T(50))
         Return _PArr(Number($sNum), False)
     EndIf
 
@@ -921,19 +983,19 @@ Func _PPrimary()
         $g_iEvalPos += 1
         Local $a = _PExpr()
         If $g_bEvalErr Then Return $a
-        If _PPeek() <> ")" Then Return _PErrArr("括號不配對，缺少右括號")
+        If _PPeek() <> ")" Then Return _PErrArr(_T(51))
         $g_iEvalPos += 1
         Return $a
     EndIf
 
-    Return _PErrArr("算式含無法辨識的字元「" & $c & "」")
+    Return _PErrArr(StringFormat(_T(52), $c))
 EndFunc
 
 Func _PName($sName)
     If $sName = "pi" Then Return _PArr(3.141592653589793, False)
     If $sName = "e" Then Return _PArr(2.718281828459045, False)
 
-    If _PPeek() <> "(" Then Return _PErrArr("函數「" & $sName & "」後面缺少左括號")
+    If _PPeek() <> "(" Then Return _PErrArr(StringFormat(_T(53), $sName))
     $g_iEvalPos += 1
 
     Local $a1 = _PExpr()
@@ -945,7 +1007,7 @@ Func _PName($sName)
 
     Local $a2 = $a1
     If $sName = "pow" Then
-        If _PPeek() <> "," Then Return _PErrArr("pow 需要兩個參數，以逗號分隔")
+        If _PPeek() <> "," Then Return _PErrArr(_T(54))
         $g_iEvalPos += 1
         $a2 = _PExpr()
         If $g_bEvalErr Then Return $a2
@@ -955,7 +1017,7 @@ Func _PName($sName)
         EndIf
     EndIf
 
-    If _PPeek() <> ")" Then Return _PErrArr("括號不配對，缺少右括號")
+    If _PPeek() <> ")" Then Return _PErrArr(_T(51))
     $g_iEvalPos += 1
 
     Return _PApply($sName, $a1[0], $a2[0])
@@ -981,20 +1043,20 @@ Func _PApply($sName, $v1, $v2)
             EndIf
         Case "tan"
             If $g_bDegrees Then
-                If Abs(Mod(Abs($v1), 180) - 90) < 1E-9 Then Return _PErrArr("tan 在 90 度（含 90＋180n）無定義")
+                If Abs(Mod(Abs($v1), 180) - 90) < 1E-9 Then Return _PErrArr(_T(55))
                 $v = Tan($v1 * $vDegToRad)
             Else
                 $v = Tan($v1)
             EndIf
         Case "asin"
-            If $v1 < -1 Or $v1 > 1 Then Return _PErrArr("asin 的參數必須在 -1 到 1 之間")
+            If $v1 < -1 Or $v1 > 1 Then Return _PErrArr(_T(56))
             If $g_bDegrees Then
                 $v = ASin($v1) / $vDegToRad
             Else
                 $v = ASin($v1)
             EndIf
         Case "acos"
-            If $v1 < -1 Or $v1 > 1 Then Return _PErrArr("acos 的參數必須在 -1 到 1 之間")
+            If $v1 < -1 Or $v1 > 1 Then Return _PErrArr(_T(57))
             If $g_bDegrees Then
                 $v = ACos($v1) / $vDegToRad
             Else
@@ -1007,15 +1069,15 @@ Func _PApply($sName, $v1, $v2)
                 $v = ATan($v1)
             EndIf
         Case "sqrt"
-            If $v1 < 0 Then Return _PErrArr("sqrt 的參數不能是負數")
+            If $v1 < 0 Then Return _PErrArr(_T(58))
             $v = Sqrt($v1)
         Case "abs"
             $v = Abs($v1)
         Case "ln"
-            If $v1 <= 0 Then Return _PErrArr("ln 的參數必須大於 0")
+            If $v1 <= 0 Then Return _PErrArr(_T(59))
             $v = Log($v1)
         Case "log"
-            If $v1 <= 0 Then Return _PErrArr("log 的參數必須大於 0")
+            If $v1 <= 0 Then Return _PErrArr(_T(60))
             $v = Log($v1) / Log(10)
         Case "exp"
             $v = Exp($v1)
@@ -1024,24 +1086,24 @@ Func _PApply($sName, $v1, $v2)
             If $g_bEvalErr Then Return _PErrArr($g_sEvalErrMsg)
         Case "pow"
             $v = $v1 ^ $v2
-            If @error Then Return _PErrArr("次方運算超出範圍")
+            If @error Then Return _PErrArr(_T(48))
         Case Else
-            Return _PErrArr("不支援的函數「" & $sName & "」")
+            Return _PErrArr(StringFormat(_T(61), $sName))
     EndSwitch
 
-    If Abs($v) > 1E15 Then Return _PErrArr("數值超出可顯示範圍")
+    If Abs($v) > 1E15 Then Return _PErrArr(_T(45))
     Return _PArr($v, False)
 EndFunc
 
 Func _Factorial($v)
     If $v < 0 Or $v <> Int($v) Then
         $g_bEvalErr = True
-        $g_sEvalErrMsg = "階乘只能用在非負整數"
+        $g_sEvalErrMsg = _T(62)
         Return 0
     EndIf
     If $v > 170 Then
         $g_bEvalErr = True
-        $g_sEvalErrMsg = "階乘數值過大，最多支援 170!"
+        $g_sEvalErrMsg = _T(63)
         Return 0
     EndIf
     Local $i, $r = 1
@@ -1087,11 +1149,11 @@ Func _QuizStart()
     $g_iQRight = 0
     $g_bQuizOn = True
 
-    GUICtrlSetData($btnQuizStart, "重新出題")
+    GUICtrlSetData($btnQuizStart, _T(8))
     GUICtrlSetData($edtReport, "")
     _SetFeedback("", $COL_MUTED)
     _ShowQuestion()
-    _SetStatus("測驗開始，共 " & $iCount & " 題。輸入答案後按 Enter 或「送出」。")
+    _SetStatus(StringFormat(_T(21), $iCount))
 EndFunc
 
 ; 產生一題：顯示字串、計算字串、正確答案
@@ -1191,20 +1253,20 @@ Func _ShowQuestion()
         Return
     EndIf
     GUICtrlSetData($lblQuestion, $aQShow[$g_iQIdx] & "  =  ?")
-    GUICtrlSetData($lblProgress, "第 " & ($g_iQIdx + 1) & " / " & $g_iQCount & " 題")
+    GUICtrlSetData($lblProgress, StringFormat(_T(44), $g_iQIdx + 1, $g_iQCount))
     GUICtrlSetData($inpAnswer, "")
     ControlFocus($hGUI, "", $inpAnswer)
 EndFunc
 
 Func _QuizSubmit()
     If Not $g_bQuizOn Then
-        _SetStatus("尚未開始測驗，請先按「開始測驗」。")
+        _SetStatus(_T(22))
         Return
     EndIf
 
     Local $sAns = StringStripWS(GUICtrlRead($inpAnswer), 3)
     If $sAns = "" Then
-        _SetStatus("請先輸入答案")
+        _SetStatus(_T(23))
         Return
     EndIf
 
@@ -1219,11 +1281,11 @@ Func _QuizSubmit()
 
     If $bOk Then
         $g_iQRight += 1
-        _SetFeedback("正確！", $COL_OK)
-        _SetStatus("第 " & ($g_iQIdx + 1) & " 題答對。")
+        _SetFeedback(_T(24), $COL_OK)
+        _SetStatus(StringFormat(_T(26), $g_iQIdx + 1))
     Else
-        _SetFeedback("答錯了，正確答案是 " & _FmtNum($aQTruth[$g_iQIdx]), $COL_ERR)
-        _SetStatus("第 " & ($g_iQIdx + 1) & " 題答錯。")
+        _SetFeedback(_T(25) & _FmtNum($aQTruth[$g_iQIdx]), $COL_ERR)
+        _SetStatus(StringFormat(_T(27), $g_iQIdx + 1))
     EndIf
 
     $g_iQIdx += 1
@@ -1238,41 +1300,41 @@ Func _QuizFinish()
     Local $iScore = Int(Round(($iRight / $iTotal) * 100))
     Local $sGrade
     If $iScore >= 90 Then
-        $sGrade = "優"
+        $sGrade = _T(40)
     ElseIf $iScore >= 75 Then
-        $sGrade = "良"
+        $sGrade = _T(41)
     ElseIf $iScore >= 60 Then
-        $sGrade = "及格"
+        $sGrade = _T(42)
     Else
-        $sGrade = "待加強"
+        $sGrade = _T(43)
     EndIf
 
-    Local $s = "測驗結果" & @CRLF
+    Local $s = _T(31) & @CRLF
     $s &= "----------------------------------------------------------" & @CRLF
-    $s &= "題數：" & $iTotal & "　答對：" & $iRight & "　答錯：" & $iWrong & @CRLF
-    $s &= "正確率：" & Int(Round(($iRight / $iTotal) * 100)) & "%　得分：" & $iScore & "　等級：" & $sGrade & @CRLF
-    $s &= @CRLF & "逐題對照：" & @CRLF
+    $s &= StringFormat(_T(32), $iTotal, $iRight, $iWrong) & @CRLF
+    $s &= StringFormat(_T(33), Int(Round(($iRight / $iTotal) * 100)), $iScore, $sGrade) & @CRLF
+    $s &= @CRLF & _T(34) & @CRLF
 
     Local $i, $sMark, $sUser
     For $i = 0 To $iTotal - 1
         If Not $aQAns[$i] Then
-            $sUser = "（未作答）"
-            $sMark = "錯誤"
+            $sUser = _T(35)
+            $sMark = _T(36)
         ElseIf $aQOk[$i] Then
             $sUser = $aQUser[$i]
-            $sMark = "正確"
+            $sMark = _T(37)
         Else
             $sUser = $aQUser[$i]
-            $sMark = "錯誤　正確答案：" & _FmtNum($aQTruth[$i])
+            $sMark = _T(38) & _FmtNum($aQTruth[$i])
         EndIf
-        $s &= StringFormat("%2d. ", $i + 1) & $aQShow[$i] & "　你的答案：" & $sUser & "　" & $sMark & @CRLF
+        $s &= StringFormat("%2d. ", $i + 1) & $aQShow[$i] & "　" & _T(39) & $sUser & "　" & $sMark & @CRLF
     Next
 
     GUICtrlSetData($edtReport, $s)
-    GUICtrlSetData($lblQuestion, "測驗結束")
-    GUICtrlSetData($lblProgress, "答對 " & $iRight & " / " & $iTotal)
-    GUICtrlSetData($btnQuizStart, "重新出題")
-    _SetStatus("測驗結束：得分 " & $iScore & "（" & $sGrade & "），可再按「重新出題」。")
+    GUICtrlSetData($lblQuestion, _T(28))
+    GUICtrlSetData($lblProgress, StringFormat(_T(29), $iRight, $iTotal))
+    GUICtrlSetData($btnQuizStart, _T(8))
+    _SetStatus(StringFormat(_T(30), $iScore, $sGrade))
 EndFunc
 
 Func _MaxNum($a, $b)
@@ -1361,4 +1423,224 @@ Func _FmtNum($v)
     If $s = "-0" Then $s = "0"
     If $s = "" Then $s = "0"
     Return $s
+EndFunc
+
+; ─────────────────────────────────────────────────────────────────────────────
+;  九、語言層（繁體中文 / English）
+;
+;  介面文字集中在下面的字串表，索引 0–64。
+;  語言切換牌在標題列右側，點擊由 _HitHeaderTab 依 X 座標判定（回傳 2）。
+;  選擇寫入同目錄 語言設定.ini，下次啟動沿用。
+; ─────────────────────────────────────────────────────────────────────────────
+
+Func _InitLangTable()
+    Local $aZh[65] = [ _
+        "CalcQuiz 1.1.0 ─ 計算機與答題測驗", _
+        "CalcQuiz　計算機與答題測驗", _
+        "計算機", _
+        "答題測驗", _
+        "度數", _
+        "弧度", _
+        "題數", _
+        "開始測驗", _
+        "重新出題", _
+        "尚未開始", _
+        "按「開始測驗」產生題目", _
+        "送出", _
+        "就緒　按鍵或鍵盤皆可輸入，按 Enter 或 ＝ 求值。", _
+        "計算機　按鍵或鍵盤皆可輸入，按 Enter 或 ＝ 求值。", _
+        "答題中　輸入答案後按 Enter 或「送出」。", _
+        "答題測驗　選好題數後按「開始測驗」。", _
+        "已清除", _
+        "算式已達長度上限，請先清除或求值。", _
+        "請先輸入算式", _
+        "計算完成：", _
+        "計算失敗：", _
+        "測驗開始，共 %d 題。輸入答案後按 Enter 或「送出」。", _
+        "尚未開始測驗，請先按「開始測驗」。", _
+        "請先輸入答案", _
+        "正確！", _
+        "答錯了，正確答案是 ", _
+        "第 %d 題答對。", _
+        "第 %d 題答錯。", _
+        "測驗結束", _
+        "答對 %d / %d", _
+        "測驗結束：得分 %d（%s），可再按「重新出題」。", _
+        "測驗結果", _
+        "題數：%d　答對：%d　答錯：%d", _
+        "正確率：%d%%　得分：%d　等級：%s", _
+        "逐題對照：", _
+        "（未作答）", _
+        "錯誤", _
+        "正確", _
+        "錯誤　正確答案：", _
+        "你的答案：", _
+        "優", _
+        "良", _
+        "及格", _
+        "待加強", _
+        "第 %d / %d 題", _
+        "數值超出可顯示範圍", _
+        "算式含無法辨識的字元或多餘的字元", _
+        "不能除以零", _
+        "次方運算超出範圍", _
+        "算式不完整，結尾缺少數字", _
+        "小數點格式錯誤", _
+        "括號不配對，缺少右括號", _
+        "算式含無法辨識的字元「%s」", _
+        "函數「%s」後面缺少左括號", _
+        "pow 需要兩個參數，以逗號分隔", _
+        "tan 在 90 度（含 90＋180n）無定義", _
+        "asin 的參數必須在 -1 到 1 之間", _
+        "acos 的參數必須在 -1 到 1 之間", _
+        "sqrt 的參數不能是負數", _
+        "ln 的參數必須大於 0", _
+        "log 的參數必須大於 0", _
+        "不支援的函數「%s」", _
+        "階乘只能用在非負整數", _
+        "階乘數值過大，最多支援 170!", _
+        "繁體中文" _
+    ]
+
+    Local $aEn[65] = [ _
+        "CalcQuiz 1.1.0 ─ Calculator & Quiz", _
+        "CalcQuiz　Calculator && Quiz", _
+        "Calculator", _
+        "Quiz", _
+        "DEG", _
+        "RAD", _
+        "Questions", _
+        "Start Quiz", _
+        "Restart", _
+        "Not started", _
+        "Press Start Quiz to generate questions", _
+        "Submit", _
+        "Ready. Use the keypad or the keyboard, then press Enter or = to evaluate.", _
+        "Calculator: use the keypad or the keyboard, then press Enter or = to evaluate.", _
+        "Quiz in progress: type your answer, then press Enter or Submit.", _
+        "Quiz: choose the number of questions, then press Start Quiz.", _
+        "Cleared", _
+        "Expression limit reached. Clear it or evaluate first.", _
+        "Please enter an expression first", _
+        "Result: ", _
+        "Error: ", _
+        "Quiz started: %d questions. Type your answer, then press Enter or Submit.", _
+        "No quiz in progress. Press Start Quiz first.", _
+        "Please enter an answer first", _
+        "Correct!", _
+        "Wrong. The correct answer is ", _
+        "Question %d correct.", _
+        "Question %d wrong.", _
+        "Quiz finished", _
+        "Correct %d / %d", _
+        "Quiz finished: score %d (%s). Press Restart for a new set.", _
+        "QUIZ RESULT", _
+        "Questions: %d   Correct: %d   Wrong: %d", _
+        "Accuracy: %d%%   Score: %d   Grade: %s", _
+        "Question by question:", _
+        "(not answered)", _
+        "WRONG", _
+        "CORRECT", _
+        "WRONG, correct answer: ", _
+        "your answer: ", _
+        "Excellent", _
+        "Good", _
+        "Pass", _
+        "Needs work", _
+        "Question %d / %d", _
+        "Value out of the displayable range", _
+        "The expression contains unrecognised or extra characters", _
+        "Cannot divide by zero", _
+        "Power operation out of range", _
+        "Incomplete expression: a number is missing at the end", _
+        "Malformed decimal point", _
+        "Unbalanced brackets: missing a closing bracket", _
+        "Unrecognised character in the expression: %s", _
+        "Function %s is missing an opening bracket", _
+        "pow needs two arguments separated by a comma", _
+        "tan is undefined at 90 degrees (and 90 + 180n)", _
+        "asin expects an argument between -1 and 1", _
+        "acos expects an argument between -1 and 1", _
+        "sqrt does not accept a negative argument", _
+        "ln expects an argument greater than 0", _
+        "log expects an argument greater than 0", _
+        "Unsupported function: %s", _
+        "Factorial only applies to non-negative integers", _
+        "Factorial too large: up to 170! is supported", _
+        "English" _
+    ]
+
+    $g_aLZh = $aZh
+    $g_aLEn = $aEn
+EndFunc
+
+; 取字串：索引超出範圍回傳空字串
+Func _T($iIdx)
+    If $g_iLang = $LANG_EN Then
+        If $iIdx >= 0 And $iIdx < UBound($g_aLEn) Then Return $g_aLEn[$iIdx]
+    Else
+        If $iIdx >= 0 And $iIdx < UBound($g_aLZh) Then Return $g_aLZh[$iIdx]
+    EndIf
+    Return ""
+EndFunc
+
+; 啟動時讀取語言設定；檔案不存在或內容無效一律回繁體中文
+Func _LoadLang()
+    _InitLangTable()
+    Local $sLang = IniRead($g_sIniPath, "Language", "Language", "zh")
+    If StringLower(StringStripWS($sLang, 3)) = "en" Then
+        $g_iLang = $LANG_EN
+    Else
+        $g_iLang = $LANG_ZH
+    EndIf
+EndFunc
+
+Func _SaveLang()
+    Local $sVal = "zh"
+    If $g_iLang = $LANG_EN Then $sVal = "en"
+    IniWrite($g_sIniPath, "Language", "Language", $sVal)
+EndFunc
+
+Func _ToggleLang()
+    If $g_iLang = $LANG_EN Then
+        $g_iLang = $LANG_ZH
+    Else
+        $g_iLang = $LANG_EN
+    EndIf
+    _SaveLang()
+    _ApplyLang()
+    _FocusWindow()
+EndFunc
+
+; 切換語言後整份介面重刷：靜態標籤直接換字，動態文字依目前狀態重算
+Func _ApplyLang()
+    WinSetTitle($hGUI, "", _T(0))
+    GUICtrlSetData($lblTitle, _T(1))
+    GUICtrlSetData($btnPageCalc, _T(2))
+    GUICtrlSetData($btnPageQuiz, _T(3))
+    GUICtrlSetData($lblLang, _T(64))
+    GUICtrlSetData($lblCount, _T(6))
+    GUICtrlSetData($btnSubmit, _T(11))
+
+    If $g_bDegrees Then
+        GUICtrlSetData($aFnBtn[6], _T(4))
+    Else
+        GUICtrlSetData($aFnBtn[6], _T(5))
+    EndIf
+
+    If $g_bQuizOn Then
+        GUICtrlSetData($btnQuizStart, _T(8))
+        GUICtrlSetData($lblProgress, StringFormat(_T(44), $g_iQIdx + 1, $g_iQCount))
+        If $g_iQIdx < $g_iQCount Then GUICtrlSetData($lblQuestion, $aQShow[$g_iQIdx] & "  =  ?")
+    ElseIf GUICtrlRead($edtReport) = "" Or $g_iQCount <= 0 Then
+        GUICtrlSetData($btnQuizStart, _T(7))
+        GUICtrlSetData($lblProgress, _T(9))
+        GUICtrlSetData($lblQuestion, _T(10))
+    EndIf
+
+    GUICtrlSetData($lblFeedback, "")
+    _Layout()
+    _ShowPage($g_iPage)
+    ; 已結束的測驗：重畫報告與狀態列，避免語言切換後狀態列回到「請先開始」
+    If Not $g_bQuizOn And $g_iQCount > 0 And GUICtrlRead($edtReport) <> "" Then _QuizFinish()
 EndFunc
